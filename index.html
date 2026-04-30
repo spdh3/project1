@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>파스텔 감정 일기장</title>
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg-blue: #e3f2fd;
+            --main-blue: #90caf9;
+            --dark-blue: #42a5f5;
+            --white: #ffffff;
+            --text-color: #455a64;
+        }
+
+        body {
+            background-color: var(--bg-blue);
+            color: var(--text-color);
+            font-family: 'Pretendard', sans-serif;
+            display: flex;
+            justify-content: center;
+            padding: 20px;
+            margin: 0;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 500px;
+            background: var(--white);
+            padding: 25px;
+            border-radius: 20px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.05);
+        }
+
+        header { text-align: center; margin-bottom: 20px; }
+        #today-date { font-size: 1.2rem; font-weight: bold; color: var(--dark-blue); }
+
+        /* 감정 이모지 선택 */
+        .emoji-group {
+            display: flex;
+            justify-content: space-around;
+            margin: 20px 0;
+        }
+        .emoji-btn {
+            font-size: 2rem;
+            cursor: pointer;
+            border: none;
+            background: none;
+            transition: transform 0.2s, filter 0.2s;
+            filter: grayscale(100%);
+        }
+        .emoji-btn.selected {
+            filter: grayscale(0%);
+            transform: scale(1.4);
+        }
+
+        /* 입력창 */
+        .input-group { display: flex; flex-direction: column; gap: 10px; }
+        textarea {
+            width: 100%;
+            height: 60px;
+            border: 2px solid var(--bg-blue);
+            border-radius: 10px;
+            padding: 10px;
+            box-sizing: border-box;
+            resize: none;
+            font-family: inherit;
+        }
+        .btn-save {
+            background: var(--dark-blue);
+            color: white;
+            border: none;
+            padding: 12px;
+            border-radius: 10px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        /* 그래프 섹션 */
+        .stats-section { margin-top: 30px; text-align: center; }
+        .chart-container { position: relative; height: 200px; width: 100%; }
+
+        /* 목록 섹션 */
+        .history-section { margin-top: 30px; }
+        .history-item {
+            background: #f8fbff;
+            padding: 12px;
+            border-radius: 10px;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-left: 5px solid var(--main-blue);
+        }
+        .history-info { flex: 1; margin: 0 15px; }
+        .history-date { font-size: 0.8rem; color: #90a4ae; }
+        .btn-del { background: none; border: none; color: #ffab91; cursor: pointer; font-size: 1.2rem; }
+        
+        .export-btn {
+            width: 100%;
+            margin-top: 15px;
+            background: var(--main-blue);
+            color: white;
+            border: none;
+            padding: 8px;
+            border-radius: 10px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <div id="today-date"></div>
+        <p>오늘 당신의 마음은 어떤가요?</p>
+    </header>
+
+    <div class="emoji-group">
+        <button class="emoji-btn" onclick="selectEmoji('😄', this)">😄</button>
+        <button class="emoji-btn" onclick="selectEmoji('😊', this)">😊</button>
+        <button class="emoji-btn" onclick="selectEmoji('😐', this)">😐</button>
+        <button class="emoji-btn" onclick="selectEmoji('😢', this)">😢</button>
+        <button class="emoji-btn" onclick="selectEmoji('😡', this)">😡</button>
+    </div>
+
+    <div class="input-group">
+        <textarea id="memo-input" placeholder="한 줄 메모를 남겨보세요..."></textarea>
+        <button class="btn-save" onclick="saveDiary()">기록하기</button>
+    </div>
+
+    <div class="stats-section">
+        <h3>이번 달 감정 통계</h3>
+        <div class="chart-container">
+            <canvas id="myChart"></canvas>
+        </div>
+    </div>
+
+    <div class="history-section">
+        <h3>최근 기록 (7일)</h3>
+        <div id="history-list"></div>
+        <button class="export-btn" onclick="exportDiary()">일기 파일로 내보내기 (.txt)</button>
+    </div>
+</div>
+
+<script>
+    let selectedEmoji = '';
+    let diaries = JSON.parse(localStorage.getItem('diaries')) || [];
+    let myChart = null;
+
+    // 초기화
+    document.getElementById('today-date').innerText = new Date().toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' });
+    renderHistory();
+    renderChart();
+
+    function selectEmoji(emoji, btn) {
+        selectedEmoji = emoji;
+        document.querySelectorAll('.emoji-btn').forEach(b => b.classList.remove('selected'));
+        btn.classList.add('selected');
+    }
+
+    function saveDiary() {
+        const memo = document.getElementById('memo-input').value;
+        if (!selectedEmoji) return alert('감정을 선택해주세요!');
+        
+        const newEntry = {
+            id: Date.now(),
+            date: new Date().toLocaleDateString('ko-KR'),
+            month: new Date().getMonth() + 1,
+            emoji: selectedEmoji,
+            memo: memo
+        };
+
+        diaries.unshift(newEntry);
+        localStorage.setItem('diaries', JSON.stringify(diaries));
+        
+        // 초기화
+        document.getElementById('memo-input').value = '';
+        selectedEmoji = '';
+        document.querySelectorAll('.emoji-btn').forEach(b => b.classList.remove('selected'));
+        
+        renderHistory();
+        renderChart();
+    }
+
+    function deleteEntry(id) {
+        diaries = diaries.filter(d => d.id !== id);
+        localStorage.setItem('diaries', JSON.stringify(diaries));
+        renderHistory();
+        renderChart();
+    }
+
+    function renderHistory() {
+        const list = document.getElementById('history-list');
+        list.innerHTML = '';
+        
+        // 최근 7개만 표시
+        const recent = diaries.slice(0, 7);
+        recent.forEach(d => {
+            const item = document.createElement('div');
+            item.className = 'history-item';
+            item.innerHTML = `
+                <span style="font-size: 1.5rem">${d.emoji}</span>
+                <div class="history-info">
+                    <div class="history-date">${d.date}</div>
+                    <div class="history-memo">${d.memo}</div>
+                </div>
+                <button class="btn-del" onclick="deleteEntry(${d.id})">&times;</button>
+            `;
+            list.appendChild(item);
+        });
+    }
+
+    function renderChart() {
+        const ctx = document.getElementById('myChart').getContext('2d');
+        const currentMonth = new Date().getMonth() + 1;
+        const monthData = diaries.filter(d => d.month === currentMonth);
+        
+        const counts = { '😄': 0, '😊': 0, '😐': 0, '😢': 0, '😡': 0 };
+        monthData.forEach(d => { if(counts[d.emoji] !== undefined) counts[d.emoji]++; });
+
+        const data = {
+            labels: Object.keys(counts),
+            datasets: [{
+                label: '횟수',
+                data: Object.values(counts),
+                backgroundColor: ['#bbdefb', '#90caf9', '#64b5f6', '#42a5f5', '#2196f3'],
+                borderRadius: 5
+            }]
+        };
+
+        if (myChart) myChart.destroy();
+        myChart = new Chart(ctx, {
+            type: 'bar',
+            data: data,
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } },
+                plugins: { legend: { display: false } }
+            }
+        });
+    }
+
+    function exportDiary() {
+        if (diaries.length === 0) return alert('기록이 없습니다.');
+        let text = "[나의 감정 일기 기록]\n\n";
+        diaries.forEach(d => {
+            text += `${d.date} | 감정: ${d.emoji} | 메모: ${d.memo}\n`;
+        });
+
+        const blob = new Blob([text], { type: 'text/plain' });
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `my-emotion-diary.txt`;
+        a.click();
+    }
+</script>
+
+</body>
+</html>
